@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.*
+
+# Next.js & Build Output
+.next/
+/out/
+/build
+
+# Local SQLite Database
+prisma/*.db*
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Local Uploaded & Cached Preview Files (NEVER commit user files; keep .gitkeep only)
+uploads/*
+!uploads/.gitkeep
+
+# Auto-copied PDF.js Worker (generated via postinstall / npm run setup)
+public/workers/pdf.worker.min.mjs
+!public/workers/.gitkeep
+
+# Environment Variables (keep example templates only)
+.env*
+!.env.example
+!.env.production.example
+
+# Backups
+/backups/
+
+# Logs, TypeScript Cache & OS
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+next-env.d.ts

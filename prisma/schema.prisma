@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 1. 账号表（ADMIN | COLLEGE | SENIOR）
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  displayName  String
+  role         String   @default("COLLEGE") // ADMIN | COLLEGE | SENIOR
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submissions       Submission[]       @relation("CollegeSubmissions")
+  approvalLogs      ApprovalLog[]      @relation("ApprovalOperator")
+  leaderAssignments LeaderAssignment[] @relation("SeniorAssignments")
+  notifications     Notification[]
+
+  @@index([role, isActive])
+}
+
+// 2. 全局归档目录表（支持多级树结构）
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  parentId  String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  parent          Category?        @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children        Category[]       @relation("CategoryTree")
+  submissions     Submission[]
+  collectionTasks CollectionTask[]
+
+  @@index([parentId, sortOrder])
+}
+
+// 3. 专项收集任务表
+model CollectionTask {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  categoryId  String?
+  deadline    DateTime?
+  status      String    @default("OPEN") // OPEN | CLOSED
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  submissions Submission[]
+
+  @@index([status])
+}
+
+// 4. 申报材料包主表
+model Submission {
+  id             String   @id @default(cuid())
+  title          String
+  description    String?
+  handlerName    String
+  collegeUserId  String
+  categoryId     String
+  taskId         String?
+  status         String   @default("PENDING_ADMIN") // PENDING_ADMIN | REJECTED | ADMIN_APPROVED | SENT_FOR_VIEW | SENT_FOR_SIGN | RETURNED_BY_SENIOR | COMPLETED | WITHDRAWN
+  isLocked       Boolean  @default(false)
+  currentVersion Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  collegeUser       User               @relation("CollegeSubmissions", fields: [collegeUserId], references: [id])
+  category          Category           @relation(fields: [categoryId], references: [id])
+  task              CollectionTask?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  files             SubmissionFile[]
+  approvalLogs      ApprovalLog[]
+  leaderAssignments LeaderAssignment[]
+
+  @@index([collegeUserId, status])
+  @@index([categoryId])
+  @@index([taskId])
+  @@index([status])
+}
+
+// 5. 材料包文件与版本明细表
+model SubmissionFile {
+  id                String   @id @default(cuid())
+  submissionId      String
+  logicalFileKey    String
+  version           Int      @default(1)
+  isLatest          Boolean  @default(true)
+  originalName      String
+  ext               String
+  mimeType          String
+  sizeBytes         Int
+  storagePath       String
+  previewPdfPath    String?
+  uploadedByHandler String
+  createdAt         DateTime @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId, isLatest])
+  @@index([submissionId, logicalFileKey])
+}
+
+// 6. 审批与流转记录表
+model ApprovalLog {
+  id           String   @id @default(cuid())
+  submissionId String
+  operatorId   String
+  action       String
+  comment      String?
+  version      Int
+  createdAt    DateTime @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  operator   User       @relation("ApprovalOperator", fields: [operatorId], references: [id])
+
+  @@index([submissionId, createdAt])
+}
+
+// 7. 高级用户呈阅/签批指派表
+model LeaderAssignment {
+  id           String    @id @default(cuid())
+  submissionId String
+  seniorUserId String
+  round        Int       @default(1)
+  isActive     Boolean   @default(true)
+  mode         String    // VIEW | SIGN
+  signType     String?   // SINGLE | COUNTERSIGN
+  isRead       Boolean   @default(false)
+  readAt       DateTime?
+  decision     String    @default("PENDING") // PENDING | APPROVED | REJECTED | SKIPPED
+  comment      String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  seniorUser User       @relation("SeniorAssignments", fields: [seniorUserId], references: [id])
+
+  @@index([submissionId, isActive])
+  @@index([seniorUserId, isActive, mode, decision])
+}
+
+// 8. 站内消息表
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   @default("INFO") // INFO | TASK_PUBLISHED | TASK_REMINDER
+  title     String
+  content   String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
